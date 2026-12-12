@@ -1,0 +1,71 @@
+name: Verify and publish VaultX v2.1.0
+on:
+  push:
+    branches: ['release/v2.1.0']
+    paths: ['.github/workflows/publish-v21.yml', 'VaultX-v2.1.0.zip']
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.repository == 'rishabhraj2511/VaultX'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check installation archive
+        run: |
+          echo "fa0a8c1419c5d809cdcca067e7bd101209fe07b2990681f7c2ce2a2c196735d8  VaultX-v2.1.0.zip" | sha256sum --check
+          unzip -tq VaultX-v2.1.0.zip
+          unzip -q VaultX-v2.1.0.zip -d Extention/dist
+          test -f Extention/dist/manifest.json
+      - name: Run the automated suite
+        working-directory: Extention
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm test
+      - name: Load the unpacked ZIP in Chromium and exercise sign-in
+        working-directory: Extention
+        run: |
+          npx playwright install chromium --no-shell
+          npm run test:browser
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the verified Chrome ZIP against the source commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/206de02f3bf07f8f31e5ad6603f79fbbb7b8dcf0" --jq '.content' | base64 -d > VaultX-v2.1.0.zip
+          echo "fa0a8c1419c5d809cdcca067e7bd101209fe07b2990681f7c2ce2a2c196735d8  VaultX-v2.1.0.zip" | sha256sum --check
+          cat > "$RUNNER_TEMP/notes.md" <<'RELEASE_NOTES'
+          **[Download VaultX-v2.1.0.zip](https://github.com/rishabhraj2511/VaultX/releases/download/v2.1.0/VaultX-v2.1.0.zip)**
+
+          VaultX brings back the original dark purple dashboard and adds local email accounts. Register with an email and unique VaultX password, then use **Login**. Change your password from **Settings → Change login password**. Each account has its own encrypted vaults and backups in this Chrome profile. Registration works offline without email verification or cloud sync.
+
+          **Updating v2.0** — Export an encrypted backup first. Leave VaultX installed, copy the extracted files into the same folder, then click **Reload** in `chrome://extensions`. Select **Link email** with your existing master password and chosen email. Check your saved credentials and make a fresh backup.
+
+          **First installation** — Extract the ZIP. In `chrome://extensions` enable **Developer mode** and click **Load unpacked**. Select **VaultX-v2.1.0**, the folder containing `manifest.json`. If you can see `assets` and `icons` inside that folder, press **Select Folder**.
+
+          **Google** — The original public Google client ID is included. You can connect your own Google account in Settings. Gmail OTP assistance and email recovery require permission and a configured [Google redirect](https://github.com/rishabhraj2511/VaultX/blob/v2.1.0/GOOGLE_SETUP.md). Set up recovery while you still know the password. Live Gmail delivery has not been tested.
+
+          The installation ZIP passed the unpacked Chromium test in GitHub Actions. [Installation, upgrade and backup guide](https://github.com/rishabhraj2511/VaultX/blob/v2.1.0/README.md)
+
+          SHA-256 of the Chrome ZIP is `fa0a8c1419c5d809cdcca067e7bd101209fe07b2990681f7c2ce2a2c196735d8`.
+          RELEASE_NOTES
+          gh release create v2.1.0 VaultX-v2.1.0.zip --target f004ee428413479f52d4ed956e69be9cedcab24d --title "VaultX v2.1.0" --notes-file "$RUNNER_TEMP/notes.md" --latest
