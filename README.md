@@ -1,29 +1,44 @@
-# VaultX 2.0
+# VaultX 2.1
 
-A local Chrome password manager. VaultX uses an encrypted vault in the current Chrome profile. It runs without FastAPI, PostgreSQL, Render, an account server or a subscription. A master password unlocks the vault. Google is optional for Gmail assistance and emailing a recovery key.
+VaultX is a local Chrome password manager with the original dark purple interface. Register with an email and a unique VaultX password, then log in to open your encrypted vault. Your Chrome profile stores the data. No hosted backend, database or subscription is needed. Google is optional for Gmail codes and email recovery.
 
-## Install the ready-to-load build
+## Install the Chrome ZIP
 
-1. Extract the extension ZIP into a permanent folder.
+1. Extract **VaultX-v2.1.0.zip** into a permanent folder. Use the Chrome build for installation. The source archive requires a build first.
 2. Open `chrome://extensions` in Chrome 116 or later and enable **Developer mode**.
-3. Choose **Load unpacked** and select the folder containing `manifest.json`.
-4. Pin VaultX. Create a long, unique master password, or choose **Restore encrypted backup**.
-5. Add a test login. Close the popup, reopen it, unlock, and confirm the login is there. The expand button opens a separate full tab with its own unlock screen.
-6. Open **Settings → Export encrypted backup** and keep a separate copy. Create a new backup after important changes.
+3. Click **Load unpacked**. Select the extracted **VaultX-v2.1.0** folder containing `manifest.json`. On Windows, you can highlight it in its parent folder and click **Select Folder**. If you already see `assets` and `icons`, click **Select Folder** there. Windows may hide files in this picker.
+4. Pin VaultX. Choose **Register** and enter your email, a unique password of at least 12 characters and its confirmation. After registration, click **Login** with the same email and password.
+5. Choose **Overview → Add credential** to add a sample login. Reopen the popup and check it in **Credentials**. The expand button opens a separate tab with its own login screen.
+6. Save a separate copy from **Settings → Export encrypted backup** for each local account. Update backups after important changes.
 
-**Protect your data.** Removing the extension or losing the Chrome profile can erase the only local copy. Chrome sync does not sync this vault. When updating an unpacked installation, back up first, replace the extension files in the same directory, then click **Reload**. Keep the manifest key stable. Use a separate Chrome profile for a separate owner.
+## Update an existing VaultX 2.0 installation
+
+1. Open v2.0 and export an encrypted backup. Keep the backup separately from the extension files. Leave VaultX installed and close its open tabs.
+2. Extract the v2.1 Chrome ZIP and copy its contents into the same folder as the old `manifest.json`, replacing the old files. Check that the new manifest is directly inside the installed folder.
+3. Go to `chrome://extensions` and click **Reload** on VaultX. The extension ID remains `fcpmlemkhonoeeohifpdhfddildokohd`.
+4. In **Add your login email**, enter your chosen local email and existing v2.0 master password. Click **Link email**. Complete the authenticator check if enabled. Log in with this email and the same password.
+5. Confirm the existing logins are present and export a new backup. Once linked, use v2.1 or newer for this account. v2.0 cannot read the new account directory.
+
+**Keep the installed extension and its Chrome profile.** Removing either may erase your only local copy. If you expected an existing vault and see **Register**, check the profile and extension ID before proceeding. A separate encrypted backup can be opened via **Restore encrypted backup**.
+
+## Local accounts
+
+- The email identifies a local account. Registration happens offline and sends no verification email. Use a unique VaultX password separate from your email password. Google sign-in is a separate permission for optional features.
+- Use **Log out → Create a new account** for another vault owner in the same profile. Email matching ignores case. Each account has separate vaults, settings, encryption keys and backups. For shared devices, use separate operating system accounts and browser profiles.
+- Use **Settings → Change login password**. Enter the current VaultX password and confirm a new password twice. After changing it, set up email recovery again and export a fresh backup.
+- Chrome sync does not transfer VaultX accounts. To move an account, use **Restore encrypted backup** with the original email and backup password. For a v2.0 backup, choose an email when restoring. Reconnect the Gmail assistant if needed. Restore will refuse to overwrite an existing account. Use **Settings → Import encrypted backup** to merge logins into an open account.
 
 ## Everyday use
 
 | Task | Where to go |
 | --- | --- |
-| Save, edit or delete a login | **Vault → New login** or open an existing login. Add its exact website to use click-to-fill. |
-| Organize | Use **Settings → Manage vaults**. Move logins using **Edit login**. Only empty vaults can be deleted. |
+| Save, edit or delete a login | **Credentials → Add login** or open an existing login. Add its exact website to use click-to-fill. |
+| Organize | Use **Vaults** or **Settings → Manage vaults**. Move logins using **Edit login**. Only empty vaults can be deleted. |
 | Find a login | Search by site, title or username. Filter by vault or favorite. Use **Ctrl+K** or **Cmd+K** to focus search. |
 | Fill a login | Open the extension from the intended HTTPS tab and click **Fill**. Verify the site first. The saved scheme, host and port must match. Cross-origin form actions, hidden fields, multiple password fields and frames are unsupported. VaultX sends no submit command. |
-| Generate a password | Open **Generator**, select 12–64 characters and choose the character groups. You can also generate in the editor. |
+| Generate a password | Open **Overview → Password generator**, select 12–64 characters and choose the character groups. You can also generate in the editor. |
 | Review | **Security** checks strength and exact reuse locally. It does not contact breach databases. Update the actual website password before editing its saved copy. |
-| Lock | Use the lock icon, close the view, or let the idle timer expire. Explicit locking also locks other open VaultX views. The default idle limit is five minutes. |
+| Lock | Use **Log out**, close the view, or let the idle timer expire. Explicit locking also locks other open VaultX views. The default idle limit is five minutes. |
 | Add a PIN | **Settings → Password PIN** adds a six-digit prompt for sensitive actions. Three failed attempts lock the vault. |
 | Transfer | Export an encrypted backup, then restore it in a fresh profile. **Settings → Import encrypted backup** merges into an existing vault. Existing settings stay in place. Exact duplicate logins are skipped. Distinct passwords for the same account are preserved. |
 
@@ -32,17 +47,17 @@ No local password manager can prevent a malicious site from reading values you c
 ## Authenticator and recovery
 
 - **Settings → Two-factor authentication** shows a QR code and setup key for Google Authenticator and compatible TOTP apps. Save a private copy of the setup key separately before confirming. The check works offline and uses your device clock. Set the correct time on both devices.
-- This local verification step runs after decryption. A person who knows the master password or recovery key and has a copied vault file could bypass the interface. It does not provide independent server enforcement. Keep exported files private. The PIN is also a local interface control.
+- This local verification step runs after decryption. A person who knows the login password or recovery key and has a copied vault file could bypass the interface. It does not provide independent server enforcement. Keep exported files private. The PIN is also a local interface control.
 - **Settings → Email recovery** requests Google permission to send a private, randomly generated recovery key to your own verified Gmail address. Enter the emailed key to activate it. Protect that mailbox separately. Anyone with the recovery key and a vault file can decrypt that copy.
-- **Forgot master password?** appears after setup. Use the key already in Gmail, choose a new master password, and enter your authenticator code if enabled. A fresh reset link cannot be issued after lockout. Reset removes the PIN and invalidates the recovery key for the updated vault. Set them up again.
-- Changing the master password also rotates the data key. Previous backups still require their original password or their original recovery key. In a fresh profile use **Restore encrypted backup → Use emailed recovery key instead** if applicable.
-- If you lose both the master password and the previously enabled recovery key, VaultX cannot recover your encrypted data. Email recovery does not replace a backup and cannot turn off your authenticator.
+- **Forgot password?** appears after setup. Use your local login email and the key already in Gmail, choose a new login password, and enter your authenticator code if enabled. A fresh reset link cannot be issued after lockout. Reset removes the PIN and invalidates the recovery key for the updated vault. Set them up again.
+- Changing the login password also rotates the data key. Previous backups still require their original password or their original recovery key. In a fresh profile use **Restore encrypted backup → Use emailed recovery key instead** if applicable.
+- If you lose both the login password and the previously enabled recovery key, VaultX cannot recover your encrypted data. Email recovery does not replace a backup and cannot turn off your authenticator.
 
 ## Optional Google features
 
-See [Google setup](GOOGLE_SETUP.md) before testing. Google sign-in and Gmail require internet access, user consent and a configured Google Cloud OAuth client. No VaultX web app or API needs to be hosted.
+The Google web client ID from Password-Manager is built in. Users only confirm their current VaultX password and choose a Google account. The project owner can check the redirect URI and permissions in [Google setup](GOOGLE_SETUP.md). Google sign-in and Gmail require internet access, user consent and a configured Google Cloud OAuth client. No VaultX web app or API needs to be hosted.
 
-**Gmail OTP assistant** checks the connected inbox while the unlocked login list is visible. It looks at the newest matching inbox message from the last three minutes, across services. It recognizes common English OTP phrases and 4–8 digit codes in the subject or preview. It can miss codes in images, truncated messages, unusual layouts or other languages. Confirm the sender and destination before choosing **Copy code** or **Fill on …**. Some sites submit a form themselves when the last digit is entered.
+**Gmail OTP assistant** checks the connected inbox while **Overview** or the **Credentials** list is visible. It looks at the newest matching inbox message from the last three minutes, across services. It recognizes common English OTP phrases and 4–8 digit codes in the subject or preview. It can miss codes in images, truncated messages, unusual layouts or other languages. Confirm the sender and destination before choosing **Copy code** or **Fill on …**. Some sites submit a form themselves when the last digit is entered.
 
 ## Moving from v1
 
@@ -52,7 +67,7 @@ If you have your own v1 encrypted records and the original server encryption key
 
 ## Security design
 
-- The local storage entry `vaultx.v2` contains a versioned envelope with random salt, nonces, wrapped keys and ciphertext. All login fields, vault names, preferences, PIN verifier and TOTP seed are encrypted. The main password is never saved by VaultX.
+- The local storage entry `vaultx.v2` contains a directory of independently encrypted accounts. A salted SHA-256 hash of the normalized email locates an account. A person with a storage copy can test email guesses against the index. The email inside each encrypted account is checked after decryption. All login fields, vault names, preferences, PIN verifier and TOTP seed are encrypted. The login password is never saved by VaultX.
 - Web Crypto derives an AES-256 wrapping key using PBKDF2-HMAC-SHA-256 with 600,000 iterations and a random 16-byte salt. A random 256-bit data key encrypts the payload with AES-GCM and a new 96-bit nonce on every write. Authenticated metadata binds the wrapping configuration. The optional recovery path wraps the data key using a separate 192-bit random email key.
 - The active data key is a non-extractable CryptoKey held in the open view. JavaScript cannot guarantee full memory erasure. Use a trusted browser and device. Compromised devices, malicious extensions, clipboard managers and rollback to an older valid encrypted file are outside this protection.
 - Cross-window writes use a Web Lock and compare the last saved envelope. Stale views lock instead of silently overwriting newer data. Invalid vaults and quota failures are reported. Backups are limited to 9 MiB.

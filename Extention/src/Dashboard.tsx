@@ -9,7 +9,8 @@ import {
   Folders,
   Globe,
   KeyRound,
-  LockKeyhole,
+  LogOut,
+  LayoutDashboard,
   Pencil,
   Plus,
   Search,
@@ -43,6 +44,7 @@ import {
 import { Editor, VaultManager } from './Components/Editor'
 import { Settings, SettingForm, settingNames, type Setting } from './Components/Settings'
 import { Inbox } from './Components/Inbox'
+import { Overview } from './Components/Overview'
 import { Generator } from './Components/Generator'
 import { makePin, type Session } from './Services/crypto'
 import { download } from './Services/storage'
@@ -50,7 +52,9 @@ import { currentSite, fill, type Target } from './Services/autofill'
 import { health, matchesSite, strength, type Data, type Login } from './Services/model'
 
 const navigation = [
-  ['Vault', KeyRound],
+  ['Overview', LayoutDashboard],
+  ['Vaults', Folders],
+  ['Credentials', KeyRound],
   ['Generator', WandSparkles],
   ['Security', ShieldCheck],
   ['Settings', Settings2],
@@ -71,14 +75,16 @@ type Props = {
 export function Dashboard({ session, update, busy, lock }: Props) {
   const { data } = session
   const { items, vaults } = data
-  const [page, setPage] = useState<Page>('Vault')
+  const targetSetting = new URLSearchParams(location.search).get('settings')
+  const entry = full && (targetSetting === 'mail' || targetSetting === 'recovery') ? targetSetting : null
+  const [page, setPage] = useState<Page>(entry ? 'Settings' : 'Overview')
   const [query, search] = useState('')
   const [vault, filter] = useState('')
   const [stars, starred] = useState(false)
   const [az, sort] = useState(false)
   const [selected, select] = useState('')
   const [visible, show] = useState('')
-  const [dialog, modal] = useState<Dialog | null>(null)
+  const [dialog, modal] = useState<Dialog | null>(entry ? { type: 'settings', kind: entry } : null)
   const [target, setTarget] = useState<Target | null>(null)
   const [toast, say] = useState('')
   const [error, fail] = useState('')
@@ -108,6 +114,7 @@ export function Dashboard({ session, update, busy, lock }: Props) {
   const active = results.find((x) => x.id === selected) ?? (narrow ? null : results[0])
   const opened = !!active && narrow
   useEffect(() => {
+    if (full && location.search.includes('settings=')) history.replaceState(null, '', '?view=full')
     if (!full)
       void currentSite()
         .then(setTarget)
@@ -141,7 +148,7 @@ export function Dashboard({ session, update, busy, lock }: Props) {
       }
       if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
         e.preventDefault()
-        go('Vault')
+        go('Credentials')
         setTimeout(() => input.current?.focus(), 0)
       }
     }
@@ -243,7 +250,7 @@ export function Dashboard({ session, update, busy, lock }: Props) {
   function upsert(x: Login) {
     write({ ...data, items: [x, ...items.filter((i) => i.id !== x.id)] }, 'Login saved', () => {
       clear()
-      go('Vault')
+      go('Credentials')
       if (!narrow) select(x.id)
     })
   }
@@ -273,7 +280,7 @@ export function Dashboard({ session, update, busy, lock }: Props) {
           onClick={() => {
             if (risk) {
               clear()
-              go('Vault')
+              go('Credentials')
             }
             open(x)
           }}
@@ -313,7 +320,7 @@ export function Dashboard({ session, update, busy, lock }: Props) {
           action={() => {
             if (risk) {
               clear()
-              go('Vault')
+              go('Credentials')
             }
             open(x)
           }}
@@ -440,9 +447,21 @@ export function Dashboard({ session, update, busy, lock }: Props) {
     )
   }
   const nav = (
-    <nav>
+    <nav aria-label="Vault navigation">
       {navigation.map(([label, Icon]) => (
-        <button key={label} className={page === label ? 'chosen' : ''} onClick={() => go(label)}>
+        <button
+          key={label}
+          className={page === label ? 'chosen' : ''}
+          aria-current={page === label ? 'page' : undefined}
+          onClick={() => {
+            if (label === 'Vaults') {
+              manage()
+              return
+            }
+            if (label === 'Credentials') clear()
+            go(label)
+          }}
+        >
           <Icon />
           {label}
         </button>
@@ -452,7 +471,7 @@ export function Dashboard({ session, update, busy, lock }: Props) {
   return (
     <div className="app">
       <aside>
-        <Brand />
+        <Brand email={data.loginEmail} />
         {nav}
         <div className="between">
           <h3>My vaults</h3>
@@ -464,10 +483,10 @@ export function Dashboard({ session, update, busy, lock }: Props) {
           {vaults.map((v) => (
             <button
               key={v.id}
-              className={vault === v.id && page === 'Vault' ? 'chosen' : ''}
+              className={vault === v.id && page === 'Credentials' ? 'chosen' : ''}
               onClick={() => {
                 clear()
-                go('Vault')
+                go('Credentials')
                 filter(v.id)
               }}
             >
@@ -479,23 +498,50 @@ export function Dashboard({ session, update, busy, lock }: Props) {
         </div>
         <div className="grow" />
         <Device />
-        <button className="secondary" onClick={lock}>
-          <LockKeyhole />
-          Lock vault
+        <button className="logout" onClick={lock}>
+          <LogOut />
+          Log out
         </button>
       </aside>
-      <Header lock={lock} />
+      <Header lock={lock} email={data.loginEmail} />
+      {nav}
       <main ref={main} key={page}>
-        {page === 'Vault' && (
+        {page === 'Overview' && (
+          <>
+            {data.gmail && (
+              <Inbox
+                email={data.gmail}
+                account={session.envelope.salt}
+                target={data.autofill ? target : null}
+                copy={(v) => void copy(v, 'Code')}
+                notify={say}
+                guard={protect}
+              />
+            )}
+            <Overview
+              data={data}
+              score={report.percent}
+              manage={manage}
+              credentials={() => {
+                clear()
+                go('Credentials')
+              }}
+              security={() => go('Security')}
+              add={() => add()}
+              generate={() => go('Generator')}
+            />
+          </>
+        )}
+        {page === 'Credentials' && (
           <>
             {!opened && (
               <div className="pageTitle">
                 <h1>
-                  Passwords <span className="count">{items.length}</span>
+                  Credentials <span className="count">{items.length}</span>
                 </h1>
                 <button className="primary" onClick={() => add()}>
                   <Plus />
-                  New login
+                  Add login
                 </button>
               </div>
             )}
@@ -505,6 +551,7 @@ export function Dashboard({ session, update, busy, lock }: Props) {
                   {data.gmail && (
                     <Inbox
                       email={data.gmail}
+                      account={session.envelope.salt}
                       target={data.autofill ? target : null}
                       copy={(v) => void copy(v, 'Code')}
                       notify={say}
@@ -604,13 +651,14 @@ export function Dashboard({ session, update, busy, lock }: Props) {
           <div className="narrow">
             <div className="pageTitle">
               <h1>Password health</h1>
-              <ShieldCheck className="mint" />
+              <ShieldCheck className="accentText" />
             </div>
             <section className="panel health">
               <div
                 className="ring"
                 style={{
-                  background: 'conic-gradient(var(--mint) ' + (report.percent ?? 0) + '%, #2b393e 0)',
+                  background:
+                    'conic-gradient(var(--accentText) ' + (report.percent ?? 0) + '%, #352f4a 0)',
                 }}
               >
                 <strong>{report.percent === null ? '—' : report.percent + '%'}</strong>
@@ -667,7 +715,6 @@ export function Dashboard({ session, update, busy, lock }: Props) {
           />
         )}
       </main>
-      {nav}
       {toast && (
         <div className="toast" role="status">
           <Check />
@@ -683,7 +730,7 @@ export function Dashboard({ session, update, busy, lock }: Props) {
               void verify()
             }}
           >
-            <Fingerprint className="mint" />
+            <Fingerprint className="accentText" />
             <Secret
               autoFocus
               pin

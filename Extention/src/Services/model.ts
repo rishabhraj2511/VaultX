@@ -13,7 +13,23 @@ export interface Vault {
   id: string
   name: string
 }
+export function normalizeEmail(input: string) {
+  const email = input.trim().toLowerCase()
+  if (
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email) ||
+    email.startsWith('.') ||
+    email.includes('..') ||
+    email.includes('.@') ||
+    email.split('@')[0].length > 64
+  )
+    throw new Error('Enter a valid email address.')
+  return email
+}
+
 export interface Data {
+  // Absent only in vaults and encrypted backups made before local registration.
+  loginEmail?: string
   vaults: Vault[]
   items: Login[]
   otpSeed: string | null
@@ -65,6 +81,8 @@ function uniqueIDs(list: { id: string }[]) {
 export function validateData(d: Data) {
   if (
     !d ||
+    (d.loginEmail !== undefined &&
+      (typeof d.loginEmail !== 'string' || normalizeEmail(d.loginEmail) !== d.loginEmail)) ||
     !Array.isArray(d.vaults) ||
     !d.vaults.length ||
     !Array.isArray(d.items) ||

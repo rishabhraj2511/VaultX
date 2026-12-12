@@ -3,7 +3,7 @@
 export const googleClient = '39063674742-fchrcdvkro4de4iqburbe3viuracq9qb.apps.googleusercontent.com'
 const userScope = 'https://www.googleapis.com/auth/userinfo.email'
 const gmail = 'https://gmail.googleapis.com/gmail/v1/users/me/'
-const cacheKey = 'vaultx.gmail'
+const cacheFor = (account: string) => 'vaultx.gmail.' + account
 type Grant = { email: string; token: string; expires: number }
 export function redirectURL() {
   return chrome.identity.getRedirectURL('oauth2')
@@ -76,12 +76,14 @@ async function authorize(scope: 'readonly' | 'send', hint?: string, interactive 
   }
 }
 
-export async function connectGmail() {
+export async function connectGmail(account: string) {
+  const cacheKey = cacheFor(account)
   const grant = await authorize('readonly')
   await chrome.storage.session.set({ [cacheKey]: grant })
   return grant.email
 }
-export async function forgetGmail() {
+export async function forgetGmail(account: string) {
+  const cacheKey = cacheFor(account)
   await chrome.storage.session.remove(cacheKey)
 }
 
@@ -97,7 +99,7 @@ export async function sendRecovery(code: string) {
     code,
     '',
     'Enter it only in the VaultX extension. Never send it to support.',
-    'Changing or resetting the master password invalidates this key for the updated vault.',
+    'Changing or resetting the VaultX password invalidates this key for the updated vault.',
   ].join('\r\n')
   const bytes = new TextEncoder().encode(mail)
   const raw = btoa(String.fromCharCode(...bytes))
@@ -142,7 +144,8 @@ export function detectCode(
 
 // One recent candidate from the user's connected inbox. No background
 // monitoring, mailbox history, content script or persistent code storage.
-export async function checkInbox(email: string): Promise<MailCode | null> {
+export async function checkInbox(email: string, account: string): Promise<MailCode | null> {
+  const cacheKey = cacheFor(account)
   let grant = (await chrome.storage.session.get(cacheKey))[cacheKey] as Grant | undefined
   if (!grant || grant.email !== email || grant.expires <= Date.now()) {
     grant = await authorize('readonly', email, false)

@@ -6,12 +6,14 @@ import { IconButton, messageOf } from './Shared'
 
 export function Inbox({
   email,
+  account,
   target,
   copy,
   notify,
   guard,
 }: {
   email: string
+  account: string
   target: Target | null
   copy: (c: string) => void
   notify: (msg: string) => void
@@ -30,7 +32,7 @@ export function Inbox({
       loading = true
       wait(true)
       try {
-        const result = await checkInbox(email)
+        const result = await checkInbox(email, account)
         if (alive) {
           show(result)
           fail(false)
@@ -54,7 +56,7 @@ export function Inbox({
       alive = false
       clearInterval(timer)
     }
-  }, [email, refresh])
+  }, [email, account, refresh])
   useEffect(() => {
     if (!match) return
     const timer = setTimeout(() => show(null), Math.max(0, match.expires - Date.now()))

@@ -26,7 +26,7 @@ python tools/convert_v1.py /private/path/my-export.json /private/path/VaultX-con
 ```
 
 4. Enter the original Fernet key at the hidden prompt, then set a strong, unique password for the converted file. The tool will not overwrite an existing output file. It writes an encrypted v2 backup. It refuses records from multiple owners, missing vault references and invalid encrypted passwords.
-5. In a new installation use **Restore encrypted backup**. In an existing vault use **Settings → Import encrypted backup**. Enter the new password chosen for the converted file. Verify account names, vault counts and representative entries. Configure your PIN, Authenticator and Google preferences again.
+5. In a new installation use **Restore encrypted backup**. Choose a local login email for this converted file and log in after restoration. In an existing vault use **Settings → Import encrypted backup**. Enter the new password chosen for the converted file. Verify account names, vault counts and representative entries. Configure your PIN, Authenticator and Google preferences again.
 
 The v1 export can contain plaintext names, websites and notes. Keep it off shared drives. Do not send keys or real records to anyone. A database dump by itself is not a v2 backup. The converter requires the JSON structure above. It preserves login fields, assigns new IDs and uses conversion time for the updated timestamp.
 

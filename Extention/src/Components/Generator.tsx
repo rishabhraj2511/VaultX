@@ -22,7 +22,7 @@ export function Generator({
     <div className="narrow generatorPage">
       <div className="pageTitle">
         <h1>Generator</h1>
-        <Sparkles className="mint" />
+        <Sparkles className="accentText" />
       </div>
       <section className="generated">
         <div className="between">

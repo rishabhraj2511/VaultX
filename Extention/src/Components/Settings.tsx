@@ -33,7 +33,7 @@ import { checkNewSecret } from './Gate'
 export type Setting = 'pin' | 'password' | 'restore' | 'auth' | 'mail' | 'recovery'
 export const settingNames = {
   pin: 'Password PIN',
-  password: 'Change master password',
+  password: 'Change login password',
   restore: 'Import encrypted backup',
   auth: 'Two-factor authentication',
   mail: 'Gmail OTP assistant',
@@ -59,7 +59,7 @@ export function Settings({
     <div className="narrow">
       <div className="pageTitle">
         <h1>Settings</h1>
-        <HardDrive className="mint" />
+        <HardDrive className="accentText" />
       </div>
       <h3>Protection</h3>
       <div className="panel">
@@ -90,8 +90,8 @@ export function Settings({
           onClick={() => open('auth')}
         />
         <ActionRow
-          title="Master password"
-          note="Change the key to your vault"
+          title="Change login password"
+          note={data.loginEmail || 'Your local account'}
           icon={<KeyRound />}
           onClick={() => open('password')}
         />
@@ -206,10 +206,10 @@ export function SettingForm({
       await unlock(secret, session.envelope)
       if (kind === 'mail') {
         if (removing) {
-          await forgetGmail()
+          await forgetGmail(session.envelope.salt)
           return await finish({ ...data, gmail: null }, 'Gmail disconnected')
         }
-        const email = await connectGmail()
+        const email = await connectGmail(session.envelope.salt)
         return await finish({ ...data, gmail: email }, 'Gmail connected')
       }
       if (kind === 'auth') {
@@ -230,8 +230,8 @@ export function SettingForm({
       }
       if (kind === 'password') {
         checkNewSecret(next, repeat)
-        if (next === secret) throw new Error('Choose a different master password.')
-        return await finish(await create(next, data), 'Master password changed')
+        if (next === secret) throw new Error('Choose a different login password.')
+        return await finish(await create(next, data), 'Login password changed')
       }
       if (kind === 'recovery') {
         if (removing) return await finish(await create(secret, data), 'Recovery key removed')
@@ -251,10 +251,10 @@ export function SettingForm({
     return (
       <div className="stack">
         <p>
-          Open VaultX in a full tab and unlock it. Then return to this setting so the Google window can
-          open without closing the popup.
+          Log in to VaultX in a full tab. This setting will open automatically so you can continue with
+          Google.
         </p>
-        <button className="primary" onClick={expand}>
+        <button className="primary" onClick={() => expand(kind)}>
           <ExternalLink />
           Open full tab
         </button>
@@ -276,7 +276,7 @@ export function SettingForm({
       {kind === 'restore' && (
         <>
           <p>
-            Exact duplicates are skipped. Existing logins, your master password and settings are kept.
+            Exact duplicates are skipped. Existing logins, your login password and settings are kept.
           </p>
           <label>
             Backup file
@@ -312,17 +312,17 @@ export function SettingForm({
       {kind === 'mail' && !removing && (
         <>
           <p>
-            Google grants read-only Gmail access. While the unlocked vault is open, VaultX checks the
-            latest matching inbox message for a recent code. No background monitoring or auto-submit.
+            Confirm your VaultX password, then choose your Google account. VaultX checks recent codes
+            while the vault is open. It never asks for your Google password or an API key.
           </p>
         </>
       )}
-      {(kind === 'mail' || kind === 'recovery') && !removing && !pending && (
-        <details>
-          <summary>Google setup & redirect URI</summary>
+      {(kind === 'mail' || kind === 'recovery') && !removing && !pending && error && (
+        <details open>
+          <summary>Google connection help</summary>
           <p>
-            Enable Gmail API and add this authorized redirect URI to the VaultX web client in Google
-            Cloud.
+            The Google client ID is built in. If Google reports a redirect mismatch, the project owner
+            must allow the following address in Google Cloud.
           </p>
           <code>{redirectURL()}</code>
         </details>
@@ -370,7 +370,7 @@ export function SettingForm({
       )}
       {!pending && (
         <Secret
-          label={kind === 'restore' ? 'Backup password' : 'Current master password'}
+          label={kind === 'restore' ? 'Backup password' : 'Current VaultX password'}
           value={secret}
           onChange={setSecret}
         />
@@ -380,7 +380,7 @@ export function SettingForm({
         <>
           <Secret
             pin={kind === 'pin'}
-            label={kind === 'pin' ? 'New PIN' : 'New master password'}
+            label={kind === 'pin' ? 'New PIN' : 'New password'}
             value={next}
             onChange={change}
             placeholder={kind === 'pin' ? 'Six digits' : 'At least 12 characters'}

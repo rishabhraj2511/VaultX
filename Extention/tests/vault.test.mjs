@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   emptyData,
+  normalizeEmail,
   generate,
   alphabets,
   defaults,
@@ -23,7 +24,7 @@ import {
 } from '../src/Services/crypto.ts'
 import { newSeed, otp, verifyCode } from '../src/Services/authenticator.ts'
 import { detectCode } from '../src/Services/google.ts'
-import { commit, storageKey } from '../src/Services/storage.ts'
+import { commit, storageKey, read, lookup, parseStored } from '../src/Services/storage.ts'
 import { readFile } from 'node:fs/promises'
 const secret = 'Testing a unique long passphrase!'
 const data = emptyData()
@@ -186,15 +187,16 @@ test('Stale writes and quota failures preserve the last commit', async () => {
   }
   if (!navigator.locks)
     Object.defineProperty(navigator, 'locks', { value: { request: (_, task) => task() } })
-  await commit(null, envelope)
-  await commit(envelope, envelope)
+  const address = 'author@example.test'
+  await commit(address, null, envelope)
+  await commit(address, envelope, envelope)
   const { envelope: second } = await encrypt(live.key, envelope, data)
-  await assert.rejects(commit(null, second))
+  await assert.rejects(commit(address, null, second))
   chrome.storage.local.set = async () => {
     throw new Error('QUOTA')
   }
-  await assert.rejects(commit(envelope, second))
-  assert.deepEqual(store[storageKey], envelope)
+  await assert.rejects(commit(address, envelope, second))
+  assert.deepEqual(await lookup(await read(), address), envelope)
 })
 test('Manifest contains no site-wide scripts, background service, or legacy hosts', async () => {
   const manifest = JSON.parse(await readFile('public/manifest.json', 'utf8'))
@@ -206,4 +208,108 @@ test('Manifest contains no site-wide scripts, background service, or legacy host
     'https://www.googleapis.com/*',
   ])
   assert(!JSON.stringify(manifest).includes('onrender.com'))
+})
+
+test('Local account normalization rejects malformed and ambiguous addresses', () => {
+  assert.equal(normalizeEmail('  Mixed.Case+tag@Example.Test '), 'mixed.case+tag@example.test')
+  for (const invalid of [
+    '.abc@demo.test',
+    'a..b@demo.test',
+    'a@demo',
+    'name',
+    'a@b@c.test',
+    'a b@example.test',
+    'a@b.test.',
+  ])
+    assert.throws(() => normalizeEmail(invalid))
+})
+test('Version 2.0 upgrades require the original envelope and preserve saved logins', async () => {
+  let store = { [storageKey]: envelope }
+  globalThis.chrome = {
+    storage: {
+      local: {
+        get: async () => store,
+        set: async (v) => {
+          store = structuredClone(v)
+        },
+      },
+    },
+  }
+  const email = 'first@example.test'
+  const second = 'second@example.test'
+  const linked = await encrypt(live.key, envelope, { ...data, loginEmail: email })
+  await assert.rejects(commit(email, null, linked.envelope))
+  assert.deepEqual(await read(), envelope)
+  const upgraded = await commit(email, envelope, linked.envelope)
+  assert(!JSON.stringify(store).includes(email))
+  const login = await unlock(secret, await lookup(upgraded, email.toUpperCase()))
+  assert.equal(login.data.loginEmail, email)
+  assert.deepEqual(login.data.items, data.items)
+  await assert.rejects(commit(email.toUpperCase(), null, envelope))
+  assert.equal(await lookup(upgraded, second), null)
+})
+test('Each account is isolated during registration, password rotation and concurrent updates', async () => {
+  let store = {}
+  globalThis.chrome = {
+    storage: {
+      local: {
+        get: async () => structuredClone(store),
+        set: async (v) => {
+          store = structuredClone(v)
+        },
+      },
+    },
+  }
+  const email = 'owner@example.test'
+  const second = 'second@example.test'
+  const first = await create(secret, { ...data, loginEmail: email })
+  const other = await create(secret + '2', { ...emptyData(), loginEmail: second })
+  await commit(email, null, first.envelope)
+  await commit(second, null, other.envelope)
+  const changed = await create(secret + '3', first.data)
+  await commit(email, first.envelope, changed.envelope)
+  await assert.rejects(commit(email, first.envelope, first.envelope))
+  const saved = await read()
+  assert.equal(Object.keys(saved.profiles).length, 2)
+  await assert.rejects(unlock(secret, await lookup(saved, email)))
+  assert.equal((await unlock(secret + '3', await lookup(saved, email))).data.items.length, 1)
+  assert.equal((await unlock(secret + '2', await lookup(saved, second))).data.items.length, 0)
+  assert(!JSON.stringify(saved).includes('@example.test'))
+  assert.throws(() => parseStored({ ...saved, version: 7 }))
+})
+test('Google connection uses the original public ID and validates the OAuth callback state', async () => {
+  const { connectGmail, googleClient } = await import('../src/Services/google.ts')
+  assert.equal(googleClient, '39063674742-fchrcdvkro4de4iqburbe3viuracq9qb.apps.googleusercontent.com')
+  const url = 'https://fcpmlemkhonoeeohifpdhfddildokohd.chromiumapp.org/oauth2'
+  globalThis.chrome = {
+    identity: {
+      getRedirectURL: () => url,
+      launchWebAuthFlow: async (req) => {
+        const request = new URL(req.url)
+        assert.equal(request.searchParams.get('client_id'), googleClient)
+        assert.equal(request.searchParams.get('redirect_uri'), url)
+        assert(!request.searchParams.has('client_secret'))
+        return url + '#state=invalid&access_token=fake'
+      },
+    },
+  }
+  await assert.rejects(connectGmail('test'), /Google authorization failed/)
+})
+
+test('Extension identity and the Google redirect stay stable on upgrade', async () => {
+  const { createHash } = await import('node:crypto')
+  const manifest = JSON.parse(await readFile('public/manifest.json', 'utf8'))
+  const pkg = JSON.parse(await readFile('package.json', 'utf8'))
+  assert.equal(pkg.version, manifest.version)
+  const id = createHash('sha256')
+    .update(Buffer.from(manifest.key, 'base64'))
+    .digest('hex')
+    .slice(0, 32)
+    .replace(/./g, (c) => String.fromCharCode(parseInt(c, 16) + 97))
+  assert.equal(id, 'fcpmlemkhonoeeohifpdhfddildokohd')
+  const { redirectURL } = await import('../src/Services/google.ts')
+  globalThis.chrome = {
+    identity: { getRedirectURL: (path) => 'https://' + id + '.chromiumapp.org/' + path },
+  }
+  assert.equal(redirectURL(), 'https://fcpmlemkhonoeeohifpdhfddildokohd.chromiumapp.org/oauth2')
 })

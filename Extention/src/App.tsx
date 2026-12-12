@@ -3,11 +3,21 @@ import { Gate } from './Components/Gate'
 import { Header, messageOf, Notice } from './Components/Shared'
 import { Dashboard } from './Dashboard'
 import { encrypt, type Session, type Envelope } from './Services/crypto'
-import { changedMessage, commit, initialize, read, storageKey } from './Services/storage'
+import {
+  changedMessage,
+  commit,
+  initialize,
+  read,
+  storageKey,
+  lookup,
+  contains,
+  parseStored,
+  type Stored,
+} from './Services/storage'
 import type { Data } from './Services/model'
 
 export default function App() {
-  const [stored, setStored] = useState<Envelope | null>()
+  const [stored, setStored] = useState<Stored>()
   const [session, setSession] = useState<Session | null>(null)
   const [reason, explain] = useState('')
   const [busy, wait] = useState(false)
@@ -33,12 +43,16 @@ export default function App() {
       .catch((e) => fail(messageOf(e)))
     const changes = (changed: { [key: string]: chrome.storage.StorageChange }, area: string) => {
       if (area !== 'local' || !changed[storageKey]) return
-      const iv = (changed[storageKey].newValue as Envelope | undefined)?.iv
-      if (iv && (iv === pendingIv.current || iv === current.current?.envelope.iv)) return
-      lock(changedMessage)
-      read()
-        .then(setStored)
-        .catch((e) => fail(messageOf(e)))
+      try {
+        const value = changed[storageKey].newValue
+        const next = value === undefined ? null : parseStored(value)
+        if (pendingIv.current && contains(next, pendingIv.current)) return
+        if (current.current && !contains(next, current.current.envelope.iv)) lock(changedMessage)
+        setStored(next)
+      } catch (e) {
+        lock()
+        fail(messageOf(e))
+      }
     }
     const channel = new BroadcastChannel('vaultx-lock')
     channel.onmessage = () => lock()
@@ -95,17 +109,24 @@ export default function App() {
     channel.postMessage('lock')
     channel.close()
   }
-  async function enter(next: Session, write: boolean) {
-    if (write) {
-      pendingIv.current = next.envelope.iv
-      try {
-        await commit(stored ?? null, next.envelope)
-      } finally {
-        pendingIv.current = null
-      }
-    } else if ((await read())?.iv !== next.envelope.iv) throw new Error(changedMessage)
+  async function register(next: Session, previous: Envelope | null) {
+    pendingIv.current = next.envelope.iv
+    try {
+      setStored(await commit(next.data.loginEmail!, previous, next.envelope))
+      explain('')
+    } catch (e) {
+      if (messageOf(e) === changedMessage) setStored(await read())
+      throw e
+    } finally {
+      pendingIv.current = null
+    }
+  }
+  async function enter(next: Session) {
+    const latest = await read()
+    const email = next.data.loginEmail
+    if (!email || (await lookup(latest, email))?.iv !== next.envelope.iv) throw new Error(changedMessage)
     current.current = next
-    setStored(next.envelope)
+    setStored(latest)
     setSession(next)
     explain('')
   }
@@ -118,8 +139,9 @@ export default function App() {
       const next = 'envelope' in value ? value : await encrypt(session.key, session.envelope, value)
       if (current.current !== session) throw new Error(changedMessage)
       pendingIv.current = next.envelope.iv
-      await commit(session.envelope, next.envelope)
-      setStored(next.envelope)
+      if (!session.data.loginEmail || next.data.loginEmail !== session.data.loginEmail)
+        throw new Error(changedMessage)
+      setStored(await commit(session.data.loginEmail, session.envelope, next.envelope))
       if (current.current === session) {
         current.current = next
         setSession(next)
@@ -154,6 +176,6 @@ export default function App() {
         </div>
       </>
     )
-  if (!session) return <Gate key={stored?.iv ?? 'new'} stored={stored} enter={enter} reason={reason} />
+  if (!session) return <Gate stored={stored} enter={enter} register={register} reason={reason} />
   return <Dashboard session={session} lock={lockAll} update={update} busy={busy} />
 }
