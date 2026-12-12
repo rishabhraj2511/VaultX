@@ -2,6 +2,10 @@
 
 VaultX is a local Chrome password manager with the original dark purple interface. Register with an email and a unique VaultX password, then log in to open your encrypted vault. Your Chrome profile stores the data. No hosted backend, database or subscription is needed. Google is optional for Gmail codes and email recovery.
 
+**[Download VaultX-v2.1.0.zip for Chrome](https://github.com/rishabhraj2511/VaultX/releases/download/v2.1.0/VaultX-v2.1.0.zip)** · [Release notes](https://github.com/rishabhraj2511/VaultX/releases/tag/v2.1.0) · [Chromium test run](https://github.com/rishabhraj2511/VaultX/actions/runs/49010415815)
+
+Already using VaultX 2.0? [Back up and update in place](#update-an-existing-vaultx-20-installation) to keep your data.
+
 ## Install the Chrome ZIP
 
 1. Extract **VaultX-v2.1.0.zip** into a permanent folder. Use the Chrome build for installation. The source archive requires a build first.

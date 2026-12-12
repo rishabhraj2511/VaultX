@@ -1,6 +1,8 @@
-# Verification for the local VaultX 2.1 build
+# Verification for VaultX 2.1.0
 
-This revision is based on `rishabhraj2511/VaultX` at `9e126aaae5784163433796d71c1fb1f0b9f0123a`. All test data was synthetic. No real passwords, Gmail inbox or original server records were accessed.
+[GitHub Actions](https://github.com/rishabhraj2511/VaultX/actions/runs/49010415815) verified and published the [Chrome ZIP](https://github.com/rishabhraj2511/VaultX/releases/tag/v2.1.0) for [source commit f004ee4](https://github.com/rishabhraj2511/VaultX/commit/f004ee428413479f52d4ed956e69be9cedcab24d). Its SHA-256 digest is `fa0a8c1419c5d809cdcca067e7bd101209fe07b2990681f7c2ce2a2c196735d8`. This report includes the native test run completed after the local report inside the ZIP was written.
+
+All test data was synthetic. No real passwords, Gmail inbox or original server records were accessed.
 
 | Check | Result |
 | --- | --- |
@@ -15,7 +17,7 @@ This revision is based on `rishabhraj2511/VaultX` at `9e126aaae5784163433796d71c
 | Local-only workflow | No outbound requests observed during registration, login, password change, vault management, editing, search, backup, lock and Authenticator checks. |
 | Simulated Gmail | Sign-in callback, recovery email, key confirmation, reset with TOTP, fresh restore using recovery key, and recent inbox detection passed with test responses. No real email was sent. |
 | Form handling | Sample login and one-time-code fields filled in a controlled HTTPS page. Wrong origins and cross-origin form actions were rejected. Actual activeTab permission dispatch remains unverified. |
-| Full native unpacked extension | Pending. The available full Chromium build could not create its required process socket in this test environment. |
+| Full native unpacked extension | Passed in GitHub Actions. Playwright loaded the extracted ZIP in Chromium on Linux with native extension APIs. The test covered local registration, sign-in, password change, vault operations, PIN, backups, logout, inactivity timeout and TOTP. |
 | Real Google sign-in, email delivery and a real third-party site | Pending Google Cloud configuration and an authorized live account. |
 | Independent security review | Pending. Automated tests do not certify a password manager for production use. |
 
