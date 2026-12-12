@@ -1,0 +1,42 @@
+name: Publish VaultX v2.0.0
+on:
+  push:
+    branches: ['release/v2.0.0']
+    paths: ['.github/workflows/publish-v2.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository == 'rishabhraj2511/VaultX'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify the approved extension and publish v2.0.0
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GH_REPO/git/blobs/f68a2d4c7907a7427c2a6d9515a0ab7cc64b6745" --jq '.content' | base64 -d > VaultX-v2.0.0.zip
+          echo "dfa284a3a6773fd196a11a66cc6c80f4016fd39db4bfdd105392c9740d1cf4a1  VaultX-v2.0.0.zip" | sha256sum --check
+          unzip -tq VaultX-v2.0.0.zip
+          cat > "$RUNNER_TEMP/notes.md" <<'RELEASE_NOTES'
+          VaultX 2.0 is a local password manager for Chrome. It stores your encrypted logins in your Chrome profile and works without a hosted backend.
+          
+          **[Download VaultX-v2.0.0.zip](https://github.com/rishabhraj2511/VaultX/releases/download/v2.0.0/VaultX-v2.0.0.zip)**
+          
+          Extract the ZIP, open `chrome://extensions`, enable **Developer mode** and click **Load unpacked**. Select the folder containing `manifest.json`.
+          
+          - Manage multiple vaults, search logins and generate passwords offline.
+          - Check for weak or reused passwords, set a PIN and enable local authenticator verification.
+          - Export an encrypted backup before uninstalling or changing devices.
+          - Optional Gmail OTP assistance and email recovery need [Google setup](https://github.com/rishabhraj2511/VaultX/blob/v2.0.0/GOOGLE_SETUP.md). Enable recovery before you need it.
+          
+          Existing v1 records do not transfer automatically. See [offline conversion](https://github.com/rishabhraj2511/VaultX/blob/v2.0.0/tools/README.md) and [verification status](https://github.com/rishabhraj2511/VaultX/blob/v2.0.0/VERIFICATION.md). Live Gmail and native Chrome integration still need verification.
+          
+          SHA-256 of the installation ZIP is `dfa284a3a6773fd196a11a66cc6c80f4016fd39db4bfdd105392c9740d1cf4a1`.
+          RELEASE_NOTES
+          gh release create v2.0.0 VaultX-v2.0.0.zip --target 7d520f67f784b8818c0b7fee3ac27de8a6b62652 --title "VaultX v2.0.0" --notes-file "$RUNNER_TEMP/notes.md" --latest
