@@ -1,20 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  ArrowUpRight,
-  Check,
-  Eye,
-  EyeOff,
-  Expand,
-  HardDrive,
-  KeyRound,
-  LogOut,
-  ShieldCheck,
-  X,
-} from 'lucide-react'
+import { ArrowUpRight, Check, Eye, EyeOff, KeyRound, LogOut, ShieldCheck, X } from 'lucide-react'
 import { strength, type Login } from '../Services/model'
-
-export const full = new URLSearchParams(location.search).get('view') === 'full'
-document.body.className = full ? 'full' : 'popup'
 
 export function Brand({ email }: { email?: string }) {
   return (
@@ -56,22 +42,12 @@ export function IconButton({
   )
 }
 
-export function expand(destination?: 'mail' | 'recovery') {
-  const query = destination ? '&settings=' + destination : ''
-  void chrome.tabs.create({ url: chrome.runtime.getURL('index.html?view=full' + query) })
-}
-
 export function Header({ lock, email }: { lock?: () => void; email?: string }) {
   return (
     <header>
       <Brand email={email} />
       <div className="grow" />
 
-      {!full && (
-        <IconButton label="Open in a full tab" action={() => expand()}>
-          <Expand />
-        </IconButton>
-      )}
       {lock && (
         <button type="button" className="logout" onClick={lock}>
           <LogOut />
@@ -79,17 +55,6 @@ export function Header({ lock, email }: { lock?: () => void; email?: string }) {
         </button>
       )}
     </header>
-  )
-}
-export function Device() {
-  return (
-    <div className="device">
-      <HardDrive />
-      <span>
-        <strong>On this device</strong>
-        <small>Encrypted local storage</small>
-      </span>
-    </div>
   )
 }
 export function Notice({ message }: { message: string }) {

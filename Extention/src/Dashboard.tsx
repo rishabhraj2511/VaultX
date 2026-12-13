@@ -1,3 +1,4 @@
+import { readSetup } from './Services/setup'
 import { useState, useEffect, useRef, useMemo } from 'react'
 import {
   Check,
@@ -9,7 +10,6 @@ import {
   Folders,
   Globe,
   KeyRound,
-  LogOut,
   LayoutDashboard,
   Pencil,
   Plus,
@@ -28,19 +28,7 @@ import {
   Fingerprint,
   ChevronLeft,
 } from 'lucide-react'
-import {
-  Brand,
-  Device,
-  Header,
-  IconButton,
-  Modal,
-  Notice,
-  Safe,
-  Avatar,
-  Secret,
-  full,
-  messageOf,
-} from './Components/Shared'
+import { Header, IconButton, Modal, Notice, Safe, Avatar, Secret, messageOf } from './Components/Shared'
 import { Editor, VaultManager } from './Components/Editor'
 import { Settings, SettingForm, settingNames, type Setting } from './Components/Settings'
 import { Inbox } from './Components/Inbox'
@@ -75,16 +63,14 @@ type Props = {
 export function Dashboard({ session, update, busy, lock }: Props) {
   const { data } = session
   const { items, vaults } = data
-  const targetSetting = new URLSearchParams(location.search).get('settings')
-  const entry = full && (targetSetting === 'mail' || targetSetting === 'recovery') ? targetSetting : null
-  const [page, setPage] = useState<Page>(entry ? 'Settings' : 'Overview')
+  const [page, setPage] = useState<Page>('Overview')
   const [query, search] = useState('')
   const [vault, filter] = useState('')
   const [stars, starred] = useState(false)
   const [az, sort] = useState(false)
   const [selected, select] = useState('')
   const [visible, show] = useState('')
-  const [dialog, modal] = useState<Dialog | null>(entry ? { type: 'settings', kind: entry } : null)
+  const [dialog, modal] = useState<Dialog | null>(null)
   const [target, setTarget] = useState<Target | null>(null)
   const [toast, say] = useState('')
   const [error, fail] = useState('')
@@ -93,7 +79,6 @@ export function Dashboard({ session, update, busy, lock }: Props) {
   const [attempts, count] = useState(0)
   const [checking, waiting] = useState(false)
   const [settingsBusy, setSettingsBusy] = useState(false)
-  const [narrow, size] = useState(() => !full || window.innerWidth < 940)
   const input = useRef<HTMLInputElement>(null)
   const main = useRef<HTMLElement>(null)
   const report = useMemo(() => health(items), [items])
@@ -111,18 +96,30 @@ export function Dashboard({ session, update, busy, lock }: Props) {
         return match(b) - match(a) || (az ? a.title.localeCompare(b.title) : b.updated - a.updated)
       })
   }, [query, vault, stars, items, az, target, data.autofill])
-  const active = results.find((x) => x.id === selected) ?? (narrow ? null : results[0])
-  const opened = !!active && narrow
+  const active = results.find((x) => x.id === selected)
+  const opened = !!active
   useEffect(() => {
-    if (full && location.search.includes('settings=')) history.replaceState(null, '', '?view=full')
-    if (!full)
-      void currentSite()
-        .then(setTarget)
-        .catch(() => setTarget(null))
-    const resize = () => size(!full || window.innerWidth < 940)
-    window.addEventListener('resize', resize)
-    return () => window.removeEventListener('resize', resize)
+    void currentSite()
+      .then(setTarget)
+      .catch(() => setTarget(null))
   }, [])
+  const account = session.envelope.salt
+  useEffect(() => {
+    let alive = true
+    // OAuth may have closed the toolbar popup. Resume only after this vault is unlocked.
+    void readSetup(account)
+      .then((result) => {
+        if (!alive || !result) return
+        setPage('Settings')
+        modal((current) => current ?? { type: 'settings', kind: result.kind })
+      })
+      .catch(() => {
+        if (alive) say('Could not resume Google setup. Try again in Settings.')
+      })
+    return () => {
+      alive = false
+    }
+  }, [account])
   useEffect(() => {
     if (!toast) return
     const timer = setTimeout(() => say(''), 2700)
@@ -171,7 +168,7 @@ export function Dashboard({ session, update, busy, lock }: Props) {
   function open(item: Login) {
     show('')
     select(item.id)
-    if (narrow) main.current?.scrollTo(0, 0)
+    main.current?.scrollTo(0, 0)
   }
   function close() {
     modal(null)
@@ -251,7 +248,6 @@ export function Dashboard({ session, update, busy, lock }: Props) {
     write({ ...data, items: [x, ...items.filter((i) => i.id !== x.id)] }, 'Login saved', () => {
       clear()
       go('Credentials')
-      if (!narrow) select(x.id)
     })
   }
   function favorite(x: Login) {
@@ -336,20 +332,17 @@ export function Dashboard({ session, update, busy, lock }: Props) {
       <section className="detail panel">
         <div className="detailTop">
           <div className="between">
-            {narrow ? (
-              <button
-                className="textButton"
-                onClick={() => {
-                  select('')
-                  show('')
-                }}
-              >
-                <ChevronLeft />
-                Back
-              </button>
-            ) : (
-              <small>Login details</small>
-            )}
+            <button
+              className="textButton"
+              onClick={() => {
+                select('')
+                show('')
+              }}
+            >
+              <ChevronLeft />
+              Back
+            </button>
+
             <div className="tools">
               <IconButton
                 action={() => favorite(x)}
@@ -470,39 +463,6 @@ export function Dashboard({ session, update, busy, lock }: Props) {
   )
   return (
     <div className="app">
-      <aside>
-        <Brand email={data.loginEmail} />
-        {nav}
-        <div className="between">
-          <h3>My vaults</h3>
-          <IconButton label="Manage vaults" action={manage}>
-            <Folders />
-          </IconButton>
-        </div>
-        <div className="folderList">
-          {vaults.map((v) => (
-            <button
-              key={v.id}
-              className={vault === v.id && page === 'Credentials' ? 'chosen' : ''}
-              onClick={() => {
-                clear()
-                go('Credentials')
-                filter(v.id)
-              }}
-            >
-              <FolderClosed />
-              <span className="grow ellipsis">{v.name}</span>
-              <small>{items.filter((x) => x.vaultId === v.id).length}</small>
-            </button>
-          ))}
-        </div>
-        <div className="grow" />
-        <Device />
-        <button className="logout" onClick={lock}>
-          <LogOut />
-          Log out
-        </button>
-      </aside>
       <Header lock={lock} email={data.loginEmail} />
       {nav}
       <main ref={main} key={page}>

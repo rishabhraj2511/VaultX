@@ -198,11 +198,15 @@ test('Stale writes and quota failures preserve the last commit', async () => {
   await assert.rejects(commit(address, envelope, second))
   assert.deepEqual(await lookup(await read(), address), envelope)
 })
-test('Manifest contains no site-wide scripts, background service, or legacy hosts', async () => {
+test('Popup-only manifest uses a dedicated Google worker and no site-wide scripts or legacy hosts', async () => {
   const manifest = JSON.parse(await readFile('public/manifest.json', 'utf8'))
   assert.equal(manifest.manifest_version, 3)
   assert.equal(manifest.content_scripts, undefined)
-  assert.equal(manifest.background, undefined)
+  assert.deepEqual(manifest.background, { service_worker: 'google-worker.js', type: 'module' })
+  assert.equal(manifest.action.default_popup, 'index.html')
+  assert.equal(manifest.options_ui, undefined)
+  assert.equal(manifest.options_page, undefined)
+  assert(!manifest.permissions.includes('tabs'))
   assert.deepEqual(manifest.host_permissions, [
     'https://gmail.googleapis.com/*',
     'https://www.googleapis.com/*',
@@ -293,7 +297,7 @@ test('Google connection uses the original public ID and validates the OAuth call
       },
     },
   }
-  await assert.rejects(connectGmail('test'), /Google authorization failed/)
+  await assert.rejects(connectGmail(), /Google authorization failed/)
 })
 
 test('Extension identity and the Google redirect stay stable on upgrade', async () => {
@@ -312,4 +316,127 @@ test('Extension identity and the Google redirect stay stable on upgrade', async 
     identity: { getRedirectURL: (path) => 'https://' + id + '.chromiumapp.org/' + path },
   }
   assert.equal(redirectURL(), 'https://fcpmlemkhonoeeohifpdhfddildokohd.chromiumapp.org/oauth2')
+})
+
+test('A denied consent response shows actionable 403 help and keeps the inbox disconnected', async () => {
+  const { connectGmail } = await import('../src/Services/google.ts')
+  const redirect = 'https://fixture.chromiumapp.org/oauth2'
+  globalThis.chrome = {
+    identity: {
+      getRedirectURL: () => redirect,
+      launchWebAuthFlow: async ({ url }) => {
+        const state = new URL(url).searchParams.get('state')
+        return redirect + '#error=access_denied&state=' + state
+      },
+    },
+  }
+  await assert.rejects(connectGmail(), /403.*test user/)
+})
+
+test('Pending setup is isolated, expires and cannot be removed by a stale popup', async () => {
+  const { setupKey, readSetup, clearSetup, keyDigest } = await import('../src/Services/setup.ts')
+  const store = {}
+  globalThis.chrome = {
+    storage: {
+      session: {
+        get: async () => store,
+        remove: async (k) => {
+          delete store[k]
+        },
+      },
+    },
+  }
+  const current = {
+    kind: 'recovery',
+    stage: 'sent',
+    id: 'pending',
+    expires: Date.now() + 60_000,
+    digest: await keyDigest('new key'),
+  }
+  store[setupKey('first')] = current
+  await clearSetup('first', 'old')
+  assert.deepEqual(await readSetup('first'), current)
+  assert.equal(await readSetup('other'), null)
+  assert.notEqual(await keyDigest('old key'), current.digest)
+  assert.equal(await keyDigest(' new key '), current.digest)
+  current.expires = Date.now() - 1
+  assert.equal(await readSetup('first'), null)
+  await clearSetup('first', 'pending')
+  assert.equal(Object.keys(store).length, 0)
+})
+
+test('The worker only accepts popup requests and a closed popup can resume Google setup', async () => {
+  const { readSetup, clearSetup } = await import('../src/Services/setup.ts')
+  const store = {}
+  const sender = { id: 'fixture', url: 'chrome-extension://fixture/index.html' }
+  let popupAttempts = 0
+  let release, signal
+  const approval = new Promise((r) => {
+    release = r
+  })
+  const started = new Promise((r) => {
+    signal = r
+  })
+  const redirect = 'https://fixture.chromiumapp.org/oauth2'
+  globalThis.chrome = {
+    runtime: {
+      id: sender.id,
+      getURL: (p) => 'chrome-extension://fixture/' + p,
+      onMessage: { addListener() {} },
+    },
+    identity: {
+      getRedirectURL: () => redirect,
+      launchWebAuthFlow: async ({ url }) => {
+        signal()
+        await approval
+        return redirect + '#error=access_denied&state=' + new URL(url).searchParams.get('state')
+      },
+    },
+    storage: {
+      session: {
+        get: async () => store,
+        set: async (v) => Object.assign(store, v),
+        remove: async (k) => {
+          delete store[k]
+        },
+      },
+    },
+    action: {
+      openPopup: async () => {
+        popupAttempts++
+        throw new Error('Manually reopen')
+      },
+    },
+  }
+  const { runSetup, validRequest } = await import('../src/google-worker.ts')
+  const input = { action: 'vaultx.authorize', kind: 'mail', account: envelope.salt }
+  assert(validRequest(input, sender))
+  assert(!validRequest(input, { ...sender, id: 'unknown' }))
+  assert(!validRequest(input, { ...sender, url: 'https://unrelated.test/' }))
+  assert(!validRequest({ ...input, account: 'invalid' }, sender))
+  const running = runSetup(input)
+  await started
+  assert.equal((await readSetup(input.account)).stage, 'waiting')
+  await assert.rejects(runSetup(input), /already in progress/)
+  release()
+  await running
+  const result = await readSetup(input.account)
+  assert.equal(result.stage, 'failed')
+  assert.match(result.message, /403/)
+  assert.equal(popupAttempts, 1)
+  await clearSetup(input.account, result.id)
+  assert.equal(await readSetup(input.account), null)
+})
+
+test('Popup UI and worker contain no tab launchers', async () => {
+  const { readdir } = await import('node:fs/promises')
+  for (const name of await readdir('src', { recursive: true })) {
+    if (!/\.(ts|tsx|css)$/.test(name)) continue
+    const src = await readFile('src/' + name, 'utf8')
+    assert.doesNotMatch(
+      src,
+      /view=full|openOptionsPage|open_in_tab|tabs\.create|windows\.create|window\.open\(|_blank|\.full\s|Open full tab/,
+      name,
+    )
+  }
 })

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VaultX",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "minimum_chrome_version": "116",
   "description": "An encrypted local password manager with optional Gmail assistance, email recovery and authenticator protection.",
   "permissions": [
@@ -25,10 +25,6 @@
       "48": "icons/48.png"
     }
   },
-  "options_ui": {
-    "page": "index.html?view=full",
-    "open_in_tab": true
-  },
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src https://gmail.googleapis.com https://www.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'"
   },
@@ -36,5 +32,9 @@
   "host_permissions": [
     "https://gmail.googleapis.com/*",
     "https://www.googleapis.com/*"
-  ]
+  ],
+  "background": {
+    "service_worker": "google-worker.js",
+    "type": "module"
+  }
 }

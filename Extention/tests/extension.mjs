@@ -109,7 +109,10 @@ if (mock) {
           listeners.forEach((fn) => fn(changed, scope))
         },
         async remove(keys) {
-          for (const key of [keys].flat()) store.removeItem(key)
+          for (const key of [keys].flat()) {
+            store.removeItem(key)
+            listeners.forEach((fn) => fn({ [key]: { newValue: undefined } }, scope))
+          }
         },
         async get(k) {
           return store.getItem(k) ? { [k]: JSON.parse(store.getItem(k)) } : {}
@@ -125,10 +128,34 @@ if (mock) {
       },
     }
     chrome.tabs = { query: async () => [{ id: 20, url: 'https://example.test/login' }] }
+    let handler
+    chrome.runtime = {
+      id: 'test',
+      getURL: (path) => location.origin + '/' + path,
+      onMessage: {
+        addListener(fn) {
+          handler = fn
+        },
+      },
+      async sendMessage(message) {
+        await import('/google-worker.js')
+        return new Promise((resolve, reject) => {
+          const accepted = handler(message, { id: 'test', url: location.href }, resolve)
+          if (!accepted) reject(new Error('Rejected popup message'))
+        })
+      },
+    }
+    chrome.action = {
+      async openPopup() {
+        window.resumed = true
+      },
+    }
     chrome.identity = {
       getRedirectURL: (path) => 'https://test.chromiumapp.org/' + path,
       launchWebAuthFlow: async ({ url }) => {
         const params = new URL(url).searchParams
+        if (window.denyAccess)
+          return params.get('redirect_uri') + '#state=' + params.get('state') + '&error=access_denied'
         return (
           params.get('redirect_uri') +
           '#state=' +
@@ -190,6 +217,22 @@ await ctx.route('https://**/*', async (route) => {
 try {
   await page.goto(base + '/index.html')
   await title('Register')
+  if (!mock) {
+    const worker =
+      ctx.serviceWorkers().find((w) => w.url().endsWith('/google-worker.js')) ??
+      (await ctx.waitForEvent('serviceworker', { timeout: 10000 }))
+    assert(worker.url().endsWith('/google-worker.js'))
+    assert.equal(
+      await worker.evaluate(() => chrome.runtime.getManifest().action.default_popup),
+      'index.html',
+    )
+    assert.equal(await page.evaluate(async () => await chrome.action.getPopup({})), base + '/index.html')
+  }
+  const expectedPopupURL = page.url()
+  assert.equal(await get('Open in a full tab').count(), 0)
+  assert.equal(await page.evaluate(() => document.body.className), 'popup')
+  const initialTabs = ctx.pages().length
+  assert.equal(await page.evaluate(() => document.body.getBoundingClientRect().width), 410)
   await screenshot('start')
   await field('Email', 'owner@example.test')
   await field('Password', secret)
@@ -341,16 +384,11 @@ try {
   console.log(
     'OK • register then login, wrong email, duplicate account, profile isolation, change password and logout.',
   )
-  await page.setViewportSize({ width: 1280, height: 810 })
-  await page.goto(base + '/index.html?view=full')
-  await title('Login')
-  await screenshot('desktop-login')
+  await click('Log out')
   await login()
   await title('Overview')
-  await screenshot('desktop')
   await click('Credentials')
   await text('Design workspace')
-  await screenshot('desktop-items')
   await click('Settings')
   await page.getByText('Two-factor authentication', { exact: true }).click()
   const seed = await page.locator('.seed').innerText()
@@ -399,15 +437,28 @@ try {
   await title('Overview')
   assert.equal(calls, 0)
   console.log(
-    'OK • offline setup, vaults, CRUD, search, favorites, generator, health, PIN, backup, lock, reload, desktop, TOTP. Zero external requests.',
+    'OK • offline setup, vaults, CRUD, search, favorites, generator, health, PIN, backup, lock, reload, popup, TOTP. Zero external requests.',
   )
   if (mock) {
     await click('Settings')
     await page.getByText('Email recovery', { exact: true }).click()
+    assert.equal(await get('Open full tab').count(), 0)
     await field('Current VaultX password', secret)
     await click('Email my recovery key')
-    await page.getByLabel('Recovery key', { exact: true }).waitFor()
+    await text('Recovery email sent')
     assert(recovery)
+    assert(!(await page.evaluate((k) => JSON.stringify(sessionStorage).includes(k), recovery)))
+    // Opening a separate mail app closes the extension popup. Resume after unlocking.
+    await page.reload()
+    await login()
+    await field('Authenticator code', await current())
+    await click('Verify code')
+    await text('Recovery email sent')
+    await screenshot('recovery')
+    await field('Current VaultX password', secret)
+    await field('Recovery key', 'incorrect key')
+    await click('Verify recovery key')
+    await text('Use the newest recovery key sent to this address.')
     await field('Recovery key', recovery)
     await click('Verify recovery key')
     await text('Recovery key verified and enabled')
@@ -433,8 +484,35 @@ try {
     await title('Overview')
     await click('Settings')
     await page.getByText('Gmail OTP assistant', { exact: true }).click()
+    await screenshot('google')
+    await page.evaluate(() => {
+      window.denyAccess = true
+    })
     await field('Current VaultX password', changed)
     await click('Connect Google account')
+    await text(
+      'Google denied access. If you saw 403, ask the project owner to add your Google account as a test user.',
+    )
+    await screenshot('blocked')
+    assert.equal(googleReads, 0)
+    await page.evaluate(() => {
+      window.denyAccess = false
+    })
+    await field('Current VaultX password', changed)
+    await click('Connect Google account')
+    await text('Google account selected')
+    assert(await page.evaluate(() => window.resumed))
+    await page.reload()
+    await login(otherPw, other)
+    await title('Overview')
+    assert.equal(await get('Finish connection').count(), 0)
+    await click('Log out')
+    await login(changed)
+    await field('Authenticator code', await current())
+    await click('Verify code')
+    await text('Google account selected')
+    await screenshot('resume')
+    await click('Finish connection')
     await text('Gmail connected')
     await click('Credentials')
     await text('Recent OTP · demo@example.test')
@@ -515,11 +593,15 @@ try {
     await title('Login')
     await login()
     await title('Overview')
+    await click('Vaults')
     await text('Old personal')
     console.log(
       'OK • incorrect password preserves the original v2.0 vault, correct password links email in-place.',
     )
   }
+  assert.equal(page.url(), expectedPopupURL)
+  assert.equal(ctx.pages().length, initialTabs)
+  console.log('OK • popup dimensions, no new tabs, no expand controls, no location changes.')
   const site = await ctx.newPage()
   await site.goto('https://example.test/login')
   const inject = (fn, args) => site.evaluate('(' + fn.toString() + ')(...' + JSON.stringify(args) + ')')

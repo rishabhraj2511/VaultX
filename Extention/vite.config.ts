@@ -5,5 +5,12 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   base: './',
-  build: { target: 'chrome116', modulePreload: false },
+  build: {
+    target: 'chrome116',
+    modulePreload: false,
+    rollupOptions: {
+      input: { index: 'index.html', 'google-worker': 'src/google-worker.ts' },
+      output: { entryFileNames: '[name].js' },
+    },
+  },
 })

@@ -4,7 +4,7 @@ import { create, encrypt, openBackup, unlock, type Envelope, type Session } from
 import { verifyCode } from '../Services/authenticator'
 import { emptyData, normalizeEmail, strength } from '../Services/model'
 import { duplicateMessage, lookup, type Stored } from '../Services/storage'
-import { Code, Header, Notice, Safe, Secret, messageOf } from './Shared'
+import { Code, Header, Notice, Secret, messageOf } from './Shared'
 
 export function checkNewSecret(value: string, confirm: string) {
   if (value !== confirm) throw new Error('The passwords do not match.')
@@ -179,15 +179,6 @@ export function Gate({
     <div className="gate">
       <Header />
       <div className="gateWrap">
-        <div className="gateArt desktopOnly">
-          <Safe />
-          <h2>Your personal vault</h2>
-          <p>
-            Passwords protected on this device.
-            <br />
-            No cloud account required.
-          </p>
-        </div>
         <form
           key={mode + (needsOtp ? '-code' : '')}
           className="gateForm stack"
@@ -353,20 +344,9 @@ export function Gate({
             </>
           )}
           {resetting && !needsOtp && (
-            <button
-              type="button"
-              className="textButton"
-              onClick={() =>
-                void chrome.tabs.create({
-                  url:
-                    'https://mail.google.com/mail/u/0/#search/' +
-                    encodeURIComponent('from:me subject:"VaultX - Private recovery key"'),
-                })
-              }
-            >
-              <Mail />
-              Find recovery email in Gmail
-            </button>
+            <small className="recoveryHint">
+              In Gmail, search for “VaultX - Private recovery key”. Keep the key private.
+            </small>
           )}
           {mode === 'login' && !canRecover && !needsOtp && (
             <small className="recoveryHint">Set up email recovery in Settings before you need it.</small>

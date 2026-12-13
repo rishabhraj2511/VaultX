@@ -13,21 +13,12 @@ import {
   Timer,
   Smartphone,
   Inbox,
-  ExternalLink,
 } from 'lucide-react'
 import { type Data, mergeBackup } from '../Services/model'
-import {
-  create,
-  enableRecovery,
-  makePin,
-  openBackup,
-  recoveryCode,
-  unlock,
-  type Session,
-} from '../Services/crypto'
+import { create, makePin, openBackup, unlock, type Session } from '../Services/crypto'
 import { newSeed, otpUri, verifyCode } from '../Services/authenticator'
-import { connectGmail, forgetGmail, redirectURL, sendRecovery } from '../Services/google'
-import { ActionRow, Code, expand, full, Notice, Secret, Toggle, messageOf } from './Shared'
+import { GoogleSetup } from './GoogleSetup'
+import { ActionRow, Code, Notice, Secret, Toggle, messageOf } from './Shared'
 import { checkNewSecret } from './Gate'
 
 export type Setting = 'pin' | 'password' | 'restore' | 'auth' | 'mail' | 'recovery'
@@ -172,10 +163,10 @@ export function SettingForm({
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
   const [file, select] = useState<File | null>(null)
-  const [pending, stage] = useState<Session | null>(null)
   const [removing, remove] = useState(false)
   const [needCode, ask] = useState(false)
-  const needFull = !full && (kind === 'mail' || kind === 'recovery')
+  if (kind === 'mail' || kind === 'recovery')
+    return <GoogleSetup kind={kind} session={session} finish={finish} onBusy={onBusy} />
   async function submit() {
     if (busy) return
     fail('')
@@ -199,19 +190,7 @@ export function SettingForm({
           'Imported ' + (merged.items.length - data.items.length) + ' new logins',
         )
       }
-      if (kind === 'recovery' && pending) {
-        await unlock(next, pending.envelope, true)
-        return await finish(pending, 'Recovery key verified and enabled')
-      }
       await unlock(secret, session.envelope)
-      if (kind === 'mail') {
-        if (removing) {
-          await forgetGmail(session.envelope.salt)
-          return await finish({ ...data, gmail: null }, 'Gmail disconnected')
-        }
-        const email = await connectGmail(session.envelope.salt)
-        return await finish({ ...data, gmail: email }, 'Gmail connected')
-      }
       if (kind === 'auth') {
         if (!(await verifyCode(data.otpSeed || seed, code)))
           throw new Error('Check the six-digit authenticator code.')
@@ -233,13 +212,6 @@ export function SettingForm({
         if (next === secret) throw new Error('Choose a different login password.')
         return await finish(await create(next, data), 'Login password changed')
       }
-      if (kind === 'recovery') {
-        if (removing) return await finish(await create(secret, data), 'Recovery key removed')
-        const key = recoveryCode()
-        const email = await sendRecovery(key)
-        stage(await enableRecovery(session, secret, key, email))
-        setSecret('')
-      }
     } catch (e) {
       fail(messageOf(e))
     } finally {
@@ -247,23 +219,7 @@ export function SettingForm({
       onBusy(false)
     }
   }
-  if (needFull)
-    return (
-      <div className="stack">
-        <p>
-          Log in to VaultX in a full tab. This setting will open automatically so you can continue with
-          Google.
-        </p>
-        <button className="primary" onClick={() => expand(kind)}>
-          <ExternalLink />
-          Open full tab
-        </button>
-      </div>
-    )
-  const canRemove =
-    (kind === 'pin' && data.pin) ||
-    (kind === 'mail' && data.gmail) ||
-    (kind === 'recovery' && data.recoveryEmail)
+  const canRemove = kind === 'pin' && data.pin
   return (
     <form
       className="stack"
@@ -309,58 +265,11 @@ export function SettingForm({
             <code className="seed">{seed}</code>
           </>
         ))}
-      {kind === 'mail' && !removing && (
-        <>
-          <p>
-            Confirm your VaultX password, then choose your Google account. VaultX checks recent codes
-            while the vault is open. It never asks for your Google password or an API key.
-          </p>
-        </>
-      )}
-      {(kind === 'mail' || kind === 'recovery') && !removing && !pending && error && (
-        <details open>
-          <summary>Google connection help</summary>
-          <p>
-            The Google client ID is built in. If Google reports a redirect mismatch, the project owner
-            must allow the following address in Google Cloud.
-          </p>
-          <code>{redirectURL()}</code>
-        </details>
-      )}
-      {kind === 'mail' && removing && (
-        <p>
-          Disconnect this inbox and clear its cached token. You can also revoke VaultX in your Google
-          Account.
-        </p>
-      )}
       {kind === 'password' && (
         <p>
           Old backups still need their original password. Set up email recovery again after this change.
         </p>
       )}
-      {kind === 'recovery' &&
-        (pending ? (
-          <>
-            <p>
-              Check {pending.data.recoveryEmail} for “VaultX - Private recovery key”. Enter that key here
-              to finish setup.
-            </p>
-            <Secret
-              label="Recovery key"
-              placeholder="Paste the key from Gmail"
-              value={next}
-              onChange={change}
-            />
-          </>
-        ) : removing ? (
-          <p>This will remove recovery for the current vault. Older backups are unaffected.</p>
-        ) : (
-          <p>
-            Approve Gmail send access to email a private reset key to your own verified address. Keep
-            that email safe. Anyone with the key and a copy of the vault can decrypt it. No new email can
-            be sent after you forget your password.
-          </p>
-        ))}
       {kind === 'pin' && (
         <p>
           {removing
@@ -368,13 +277,11 @@ export function SettingForm({
             : 'Ask before revealing, copying, editing, filling or deleting a login. Three incorrect attempts lock the vault.'}
         </p>
       )}
-      {!pending && (
-        <Secret
-          label={kind === 'restore' ? 'Backup password' : 'Current VaultX password'}
-          value={secret}
-          onChange={setSecret}
-        />
-      )}
+      <Secret
+        label={kind === 'restore' ? 'Backup password' : 'Current VaultX password'}
+        value={secret}
+        onChange={setSecret}
+      />
       {kind === 'auth' && <Code value={code} onChange={setCode} />}
       {!removing && (kind === 'password' || kind === 'pin') && (
         <>
@@ -400,21 +307,15 @@ export function SettingForm({
           ? 'Working…'
           : removing
             ? 'Confirm removal'
-            : kind === 'mail'
-              ? 'Connect Google account'
-              : kind === 'recovery'
-                ? pending
-                  ? 'Verify recovery key'
-                  : 'Email my recovery key'
-                : kind === 'auth'
-                  ? data.otpSeed
-                    ? 'Disable authenticator'
-                    : 'Enable authenticator'
-                  : kind === 'restore'
-                    ? 'Import logins'
-                    : 'Save changes'}
+            : kind === 'auth'
+              ? data.otpSeed
+                ? 'Disable authenticator'
+                : 'Enable authenticator'
+              : kind === 'restore'
+                ? 'Import logins'
+                : 'Save changes'}
       </button>
-      {canRemove && !pending && (
+      {canRemove && (
         <button
           type="button"
           disabled={busy}
@@ -424,13 +325,7 @@ export function SettingForm({
             fail('')
           }}
         >
-          {removing
-            ? 'Go back'
-            : kind === 'mail'
-              ? 'Disconnect Gmail'
-              : kind === 'pin'
-                ? 'Remove PIN'
-                : 'Turn off email recovery'}
+          {removing ? 'Go back' : 'Remove PIN'}
         </button>
       )}
     </form>

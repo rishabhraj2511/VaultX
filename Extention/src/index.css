@@ -53,9 +53,6 @@ body.popup {
 .gate {
   height: 100%;
 }
-.full #root {
-  height: 100dvh;
-}
 h1,
 h2,
 h3,
@@ -440,10 +437,6 @@ button.logout:not(:disabled):hover {
   width: 14px;
   height: 14px;
 }
-aside .logout {
-  margin: 0;
-  min-height: 39px;
-}
 .gateLinks {
   display: flex;
   gap: 4px 12px;
@@ -521,19 +514,6 @@ aside .logout {
     transform: translateY(-4px);
   }
 }
-.popup .gateArt.compact {
-  display: none;
-}
-.full .gateWrap {
-  overflow: auto;
-}
-.gateArt {
-  width: 100%;
-  margin: 0 auto 3px;
-}
-.desktopOnly {
-  display: none;
-}
 .intro {
   text-align: left;
   margin: 0 0 4px;
@@ -547,9 +527,6 @@ aside .logout {
   flex-direction: column;
   overflow: hidden;
   background: radial-gradient(ellipse 100% 65% at 95% 0, #8b5cf612, transparent);
-}
-aside {
-  display: none;
 }
 main {
   padding: 18px 16px;
@@ -1291,267 +1268,6 @@ textarea {
   width: max-content;
   pointer-events: none;
   overflow-wrap: anywhere;
-}
-@media (min-width: 760px) {
-  .full header {
-    height: 78px;
-    padding: 0 4vw;
-  }
-  .full .gate {
-    background: radial-gradient(ellipse 80% 110% at 15% 44%, #392065a8, transparent), var(--bg);
-  }
-  .full .gateWrap {
-    margin: auto;
-    width: 100%;
-    max-width: 1100px;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    justify-items: center;
-    gap: 5vw;
-    align-content: safe center;
-    padding: 34px;
-  }
-  .full .gateForm {
-    padding: 34px;
-    border: 1px solid var(--line);
-    border-radius: 22px;
-    background: #151821;
-    box-shadow: 0 25px 70px #03070a44;
-    gap: 19px;
-  }
-  .full .intro {
-    text-align: left;
-  }
-  .full .gateArt {
-    text-align: center;
-  }
-  .full .safe svg {
-    max-width: 460px;
-    height: auto;
-  }
-  .full .empty .safe svg {
-    max-width: 290px;
-  }
-  .full .desktopOnly {
-    display: block;
-  }
-  .desktopOnly h2 {
-    font-size: 34px;
-    letter-spacing: -0.05em;
-    margin: 18px 0 8px;
-  }
-  .desktopOnly p {
-    font-size: 16px;
-  }
-  .full .app {
-    display: grid;
-    grid-template-columns: 228px minmax(0, 1fr);
-    background: radial-gradient(ellipse 80% 60% at 70% 0, #2b1d4945, transparent);
-  }
-  .full .app > header,
-  .full .app > nav {
-    display: none;
-  }
-  .full aside {
-    display: flex;
-    flex-direction: column;
-    padding: 27px 18px 22px;
-    border-right: 1px solid var(--line);
-    background: #0e1019;
-    min-height: 0;
-  }
-  aside .brand {
-    padding-left: 8px;
-    font-size: 24px;
-    gap: 9px;
-  }
-  aside nav {
-    flex-direction: column;
-    padding: 0 0 26px;
-    gap: 6px;
-    margin: 36px 0 22px;
-    border: 0;
-    border-bottom: 1px solid var(--line);
-  }
-  aside nav button,
-  .folderList button {
-    flex-direction: row;
-    justify-content: flex-start;
-    gap: 13px;
-    padding: 12px 15px;
-    font-size: 14px;
-  }
-  aside .between {
-    padding-left: 14px;
-  }
-  aside h3 {
-    margin: 0;
-  }
-  .folderList {
-    overflow: auto;
-    padding: 8px 0;
-  }
-  .folderList button {
-    width: 100%;
-    font-size: 13px;
-    text-align: left;
-    color: #bfccd5;
-    font-weight: 600;
-  }
-  .device {
-    border-top: 1px solid var(--line);
-    padding: 20px 3px;
-    gap: 11px;
-    font-size: 13px;
-  }
-  .device small {
-    font-size: 11px;
-  }
-  .device svg {
-    color: var(--accentText);
-  }
-  .full main {
-    width: min(100%, 1220px);
-    margin: 0 auto;
-    padding: 44px clamp(28px, 4.2vw, 72px);
-  }
-  .full .overviewTitle {
-    margin-bottom: 25px;
-  }
-  .full .overviewTitle h1 {
-    font-size: 32px;
-  }
-  .full .overviewTitle p {
-    font-size: 15px;
-  }
-  .full .overviewGrid {
-    gap: 20px;
-  }
-  .full .statsGrid {
-    gap: 16px;
-  }
-  .full button.summary {
-    gap: 10px;
-    font-size: 15px;
-    padding: 21px;
-  }
-  .full .summary strong {
-    font-size: 30px;
-  }
-  .full .statIcon {
-    width: 36px;
-    height: 36px;
-  }
-  .full .statIcon svg {
-    width: 20px;
-  }
-  .full .quick {
-    padding: 20px;
-    gap: 10px;
-  }
-  .full .quick h2 {
-    font-size: 18px;
-  }
-  .full .quick button {
-    padding: 13px 16px;
-    gap: 14px;
-    font-size: 14px;
-  }
-  .full .pageTitle {
-    margin-bottom: 28px;
-  }
-  .full h1 {
-    font-size: 32px;
-  }
-  .full .pageTitle .primary {
-    min-height: 41px;
-    padding: 0 19px;
-    font-size: 14px;
-  }
-  .full .narrow {
-    max-width: 680px;
-    margin: auto;
-  }
-  .full .detail {
-    position: sticky;
-    top: 0;
-  }
-  .full .detailTop {
-    padding: 18px 21px 28px;
-  }
-  .full .detailTop .avatar {
-    width: 66px;
-    height: 66px;
-    border-radius: 20px;
-    font-size: 34px;
-  }
-  .full .detailTop h2 {
-    font-size: 23px;
-  }
-  .full .info,
-  .full .timestamp {
-    padding: 19px 21px;
-  }
-  .full .info {
-    font-size: 14px;
-  }
-  .full .loginTitle {
-    padding: 17px;
-  }
-  .full .loginRow {
-    padding-right: 12px;
-  }
-  .full .filters {
-    margin: 16px 0 20px;
-    gap: 9px;
-  }
-  .full .empty {
-    margin-top: 65px;
-  }
-  .full .toast {
-    bottom: 28px;
-  }
-  .full .options,
-  .full .generated {
-    padding: 20px 25px;
-  }
-  .full .options > .between {
-    min-height: 44px;
-  }
-  .full .passwordText {
-    font-size: 25px;
-  }
-  .full .actionRow {
-    min-height: 75px;
-    padding: 15px 21px;
-  }
-  .full .actionRow small {
-    font-size: 12px;
-  }
-  .full .actionRow strong {
-    font-size: 14px;
-  }
-  .full .loginTitle strong {
-    font-size: 15px;
-  }
-}
-@media (min-width: 940px) {
-  .full .overviewGrid {
-    grid-template-columns: 1fr 1fr;
-    align-items: stretch;
-  }
-  .full .split {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    gap: clamp(18px, 2.2vw, 38px);
-    align-items: start;
-  }
-  .full .split.noSelection {
-    display: block;
-  }
-  .full .split.noSelection .logins {
-    max-width: 690px;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,

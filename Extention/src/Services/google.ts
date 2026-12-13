@@ -4,7 +4,7 @@ export const googleClient = '39063674742-fchrcdvkro4de4iqburbe3viuracq9qb.apps.g
 const userScope = 'https://www.googleapis.com/auth/userinfo.email'
 const gmail = 'https://gmail.googleapis.com/gmail/v1/users/me/'
 const cacheFor = (account: string) => 'vaultx.gmail.' + account
-type Grant = { email: string; token: string; expires: number }
+export type Grant = { email: string; token: string; expires: number }
 export function redirectURL() {
   return chrome.identity.getRedirectURL('oauth2')
 }
@@ -48,7 +48,9 @@ async function authorize(scope: 'readonly' | 'send', hint?: string, interactive 
   try {
     callback = await chrome.identity.launchWebAuthFlow({ url: url.href, interactive })
   } catch {
-    throw new Error('Google sign-in did not finish. Check the OAuth redirect and consent settings.')
+    throw new Error(
+      'Google sign-in closed or was blocked. If Google showed 403, check Test users below.',
+    )
   }
   if (!callback) throw new Error('Google sign-in was cancelled.')
   const result = new URL(callback)
@@ -57,10 +59,14 @@ async function authorize(scope: 'readonly' | 'send', hint?: string, interactive 
   if (
     result.origin + result.pathname !== redirect ||
     params.get('state') !== state ||
-    !token ||
-    params.has('error')
+    (!token && !params.has('error'))
   )
     throw new Error('Google authorization failed. Check the selected account and permissions.')
+  if (params.get('error') === 'access_denied')
+    throw new Error(
+      'Google denied access. If you saw 403, ask the project owner to add your Google account as a test user.',
+    )
+  if (!token || params.has('error')) throw new Error('Google authorization failed. Check permissions.')
   const user = await googleFetch('https://www.googleapis.com/oauth2/v2/userinfo', token)
   if (
     user.verified_email !== true ||
@@ -76,19 +82,20 @@ async function authorize(scope: 'readonly' | 'send', hint?: string, interactive 
   }
 }
 
-export async function connectGmail(account: string) {
-  const cacheKey = cacheFor(account)
-  const grant = await authorize('readonly')
-  await chrome.storage.session.set({ [cacheKey]: grant })
-  return grant.email
+export async function connectGmail() {
+  return authorize('readonly')
+}
+export async function rememberGmail(account: string, grant: Grant) {
+  await chrome.storage.session.set({ [cacheFor(account)]: grant })
 }
 export async function forgetGmail(account: string) {
   const cacheKey = cacheFor(account)
   await chrome.storage.session.remove(cacheKey)
 }
 
-export async function sendRecovery(code: string) {
+export async function sendRecovery(code: string, isActive: () => Promise<boolean>) {
   const { email, token } = await authorize('send')
+  if (!(await isActive())) throw new Error('Recovery setup expired or was cancelled.')
   const mail = [
     'To: ' + email,
     'Subject: VaultX - Private recovery key',
